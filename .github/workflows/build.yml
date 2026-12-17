@@ -24,8 +24,8 @@ jobs:
 
       - name: Build application
         run: |
-          pyinstaller --noconfirm --clean --console --name "AlizaMusicDownloader" main.py
-
+          pyinstaller --noconfirm --clean --windowed --name "AlizaMusicDownloader" main.py
+          
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
 
