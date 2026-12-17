@@ -256,3 +256,26 @@ class App:
                 self.current_var.set("Ready for next download")
 
             self.root.after(0, finish)
+
+    def cancel_download(self):
+        """Stop the current download process."""
+        if not self.running:
+            return
+
+        self.cancel_requested = True
+        self.status_var.set("Cancelling download...")
+        if self.proc is not None and self.proc.poll() is None:
+            try:
+                self.proc.terminate()
+            except OSError as exc:
+                self.write_log(f"Could not stop downloader: {exc}")
+
+
+def main():
+    root = tk.Tk()
+    app = App(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
