@@ -84,6 +84,12 @@ class App:
         self.progress.pack(fill="x", pady=8)
         ttk.Label(self.main, textvariable=self.current_var).pack(anchor="w")
         self.log = tk.Text(self.main, height=11, wrap="word", state="disabled", font=("Consolas", 9), relief="solid", bd=1)
+        self.log.tag_configure("existed", foreground="#FF3B30",
+                               font=("Consolas", 12, "bold"))
+        self.log.tag_configure("successful", foreground="#22C55E",
+                               font=("Consolas", 12, "bold"))
+        self.log.tag_configure("existed", foreground="#FF3B30",
+                               font=("Consolas", 12, "bold"))
         self.log.pack(fill="both", expand=True, pady=(8, 6))
         ttk.Label(self.main, textvariable=self.status_var).pack(anchor="w")
 
@@ -134,7 +140,13 @@ class App:
     def write_log(self, text):
         def update():
             self.log.configure(state="normal")
-            self.log.insert("end", text.rstrip() + "\n")
+            message = text.rstrip() + "\n"
+            if text.lstrip().upper().startswith("EXISTED:"):
+                self.log.insert("end", message, "existed")
+            elif text.lstrip().upper().startswith("SUCCESSFUL:"):
+                self.log.insert("end", message, "successful")
+            else:
+                self.log.insert("end", message)
             self.log.see("end")
             self.log.configure(state="disabled")
         self.root.after(0, update)
@@ -195,6 +207,7 @@ class App:
                     "--no-overwrites", url
                 ]
 
+                already_exists = False
                 try:
                     self.proc = subprocess.Popen(
                         cmd,
@@ -213,18 +226,24 @@ class App:
                             self.proc.terminate()
                             break
 
-                        if "has already been downloaded" in line.lower():
-                            existed += 1
-                            self.write_log(
-                                "EXISTED: " + line.strip()
-                            )
+                        lower_line = line.lower()
+                        if (
+                            "has already been downloaded" in lower_line
+                            or "already exists" in lower_line
+                        ):
+                            if not already_exists:
+                                existed += 1
+                                already_exists = True
+                                self.write_log("EXISTED: " + line.strip())
                         else:
                             self.write_log(line)
 
                     code = self.proc.wait()
 
                     if code == 0 and not self.cancel_requested:
-                        ok += 1
+                        if not already_exists:
+                            ok += 1
+                            self.write_log("SUCCESSFUL: Download completed.")
                     else:
                         failed += 1
 
