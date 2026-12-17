@@ -170,15 +170,22 @@ class App:
         self.worker = threading.Thread(target=self.download_worker, args=(urls, exe), daemon=True)
         self.worker.start()
 
+    
     def download_worker(self, urls, exe):
         ok = 0
         failed = 0
+        existed = 0
+
         try:
             for index, url in enumerate(urls, 1):
                 if self.cancel_requested:
                     break
-                self.set_status(f"Downloading {index} of {len(urls)}", url)
+
+                self.set_status(
+                    f"Downloading {index} of {len(urls)}", url
+                )
                 self.write_log(f"[{index}/{len(urls)}] {url}")
+
                 cmd = [
                     exe, "--no-warnings", "--ignore-errors", "--newline",
                     "-x", "--audio-format", "mp3",
@@ -187,47 +194,65 @@ class App:
                     "-o", "%(title)s.%(ext)s",
                     "--no-overwrites", url
                 ]
+
                 try:
-                    self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                                 text=True, encoding="utf-8", errors="replace",
-                                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    self.proc = subprocess.Popen(
+                        cmd,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.STDOUT,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        creationflags=getattr(
+                            subprocess, "CREATE_NO_WINDOW", 0
+                        )
+                    )
+
                     for line in self.proc.stdout:
                         if self.cancel_requested:
                             self.proc.terminate()
                             break
-                        self.write_log(line)
+
+                        if "has already been downloaded" in line.lower():
+                            existed += 1
+                            self.write_log(
+                                "EXISTED: " + line.strip()
+                            )
+                        else:
+                            self.write_log(line)
+
                     code = self.proc.wait()
+
                     if code == 0 and not self.cancel_requested:
                         ok += 1
                     else:
                         failed += 1
+
                 except Exception as exc:
                     failed += 1
                     self.write_log(f"ERROR: {exc}")
+
                 self.proc = None
+
         finally:
             self.running = False
+
             def finish():
                 self.progress.stop()
                 self.download_btn.configure(state="normal")
                 self.cancel_btn.configure(state="disabled")
+
                 if self.cancel_requested:
-                    self.status_var.set(f"Cancelled. Completed: {ok}, failed: {failed}")
+                    self.status_var.set(
+                        f"Cancelled. Existing: {existed}, "
+                        f"Completed: {ok}, Failed: {failed}"
+                    )
                 else:
-                    self.status_var.set(f"Finished. Completed: {ok}, failed: {failed}")
+                    self.status_var.set(
+                        f"Finished. Existing: {existed}, "
+                        f"Completed: {ok}, Failed: {failed}"
+                    )
+
                 self.current_var.set("Ready for next download")
+
             self.root.after(0, finish)
-
-    def cancel_download(self):
-        self.cancel_requested = True
-        if self.proc and self.proc.poll() is None:
-            try:
-                self.proc.terminate()
-            except Exception:
-                pass
-        self.set_status("Cancelling…")
-
-if __name__ == "__main__":
-    root = tk.Tk()
-    App(root)
-    root.mainloop()
